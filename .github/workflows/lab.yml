@@ -1,0 +1,58 @@
+name: Lab build
+
+on:
+  push:
+    branches: ['lab/**']
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    name: LoomDesktop on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, depot-windows-2025-16]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-ffmpeg
+      - uses: compnerd/gha-setup-swift@main
+        with:
+          swift-version: swift-6.2.3-release
+          swift-build: 6.2.3-RELEASE
+      - uses: actions/cache@v4
+        with:
+          path: |
+            Devkit/gpui/target
+            Devkit/desktop/.build
+          key: lab-${{ matrix.os }}-${{ github.sha }}
+          restore-keys: lab-${{ matrix.os }}-
+      - name: Build and package
+        shell: bash
+        working-directory: Devkit/desktop
+        env:
+          CARGO_PROFILE_RELEASE_DEBUG: line-tables-only
+          LOOM_SWIFT_FLAGS: -Xlinker /MAP
+          MSYS2_ARG_CONV_EXCL: /MAP
+        run: ./package.sh
+      - name: Collect symbols
+        shell: bash
+        working-directory: Devkit
+        run: |
+          mkdir -p desktop/dist/symbols
+          find . ../.build -iname '*.map' -size +100k -exec cp {} desktop/dist/symbols/ \; || true
+          find gpui/target/release -maxdepth 2 -iname 'loom_gpui*.pdb' -exec cp {} desktop/dist/symbols/ \; || true
+          git rev-parse HEAD > desktop/dist/symbols/revision.txt
+          ls -la desktop/dist/symbols
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LoomDesktop-${{ matrix.os }}
+          if-no-files-found: error
+          path: Devkit/desktop/dist/LoomDesktop/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: symbols-${{ matrix.os }}
+          path: Devkit/desktop/dist/symbols/
