@@ -1,0 +1,50 @@
+name: Memory probe
+
+on:
+  push:
+    branches: [lab/resize]
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: never
+
+jobs:
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-26, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - uses: actions/cache@v4
+        with:
+          path: |
+            .build/bench
+            Devkit/gpui/target
+            ~/.cargo/registry
+            ~/.cargo/git
+          key: probe-${{ matrix.os }}-${{ github.sha }}
+          restore-keys: probe-${{ matrix.os }}-
+      - name: Toolchain
+        run: |
+          sw_vers; sysctl -n machdep.cpu.brand_string hw.memsize hw.ncpu
+          system_profiler SPDisplaysDataType | head -30 || true
+          newest=$(ls -d /Applications/Xcode_2*.app 2>/dev/null | sort -V | tail -1)
+          if [ -n "$newest" ]; then sudo xcode-select --switch "$newest"; fi
+          swift --version
+          xcrun -f metal || xcodebuild -downloadComponent MetalToolchain
+      - name: Build the renderer
+        run: |
+          bash Devkit/gpui/build.sh > new.log 2>&1 || { tail -30 new.log; exit 1; }
+      - name: Build the bench
+        run: |
+          LOOM_BENCH=1 swift build -c release --scratch-path .build/bench --product LoomLayoutBench > build.log 2>&1 || { grep -A6 "error:" build.log | head -60; exit 1; }
+      - name: Measure
+        run: bash .github/memory-probe.sh

@@ -14,7 +14,7 @@ use objc2_quartz_core::CAMetalLayer;
 use safer_ffi::{layout::Opaque, prelude::*};
 use std::{
     cell::RefCell,
-    collections::HashMap,
+    collections::{HashMap, VecDeque},
     panic::AssertUnwindSafe,
     rc::Rc,
     sync::{
@@ -53,7 +53,7 @@ impl Shown {
 struct Surface {
     renderer: MetalRenderer,
     resize_frames: u8,
-    shown: Option<Arc<Shown>>,
+    shown: VecDeque<Arc<Shown>>,
     viewport: Size<DevicePixels>,
     scale: f32,
     resources: Resources,
@@ -94,13 +94,33 @@ impl Meter {
     }
 }
 
+fn lab_keep() -> Option<usize> {
+    static KEEP: std::sync::OnceLock<Option<usize>> = std::sync::OnceLock::new();
+    *KEEP.get_or_init(|| std::env::var("LAB_KEEP").ok()?.parse().ok())
+}
+
+fn lab_log(surface: &Surface) {
+    use std::io::Write;
+    static LOG: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+    static COUNT: AtomicU64 = AtomicU64::new(0);
+    let Some(path) = LOG.get_or_init(|| std::env::var("LAB_LOG").ok()) else { return };
+    let count = COUNT.fetch_add(1, Ordering::Relaxed);
+    if count % 60 != 0 { return }
+    let waiting = surface.shown.iter().filter(|shown| !*shown.0.lock().unwrap()).count();
+    let (layers, spare) = surface.cache.target_bytes();
+    let atlas = surface.resources.atlas_bytes(&surface.renderer);
+    if let Ok(mut file) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
+        let _ = writeln!(file, "frame {count} size {}x{} waiting {waiting} atlas {} layers {} spare {}", surface.viewport.width.0, surface.viewport.height.0, atlas >> 20, layers >> 20, spare >> 20);
+    }
+}
+
 impl Surface {
     fn new(mut renderer: MetalRenderer, w: u32, h: u32, scale: f32) -> Result<Self> {
         renderer.update_transparency(true);
         let mut surface = Self {
             renderer,
             resize_frames: 0,
-            shown: None,
+            shown: VecDeque::new(),
             viewport: Default::default(),
             scale,
             resources: Default::default(),
@@ -228,10 +248,19 @@ impl Surface {
             .renderer
             .layer()
             .is_some_and(|layer| layer.maximumDrawableCount() == 2);
-        if let Some(shown) = self.shown.take()
-            && limited
-        {
-            shown.wait();
+        let queued = match lab_keep() {
+            _ if limited => 0,
+            Some(keep) => keep,
+            None => usize::MAX,
+        };
+        lab_log(self);
+        while self.shown.len() > queued {
+            if let Some(shown) = self.shown.pop_front() {
+                shown.wait();
+            }
+        }
+        if queued == usize::MAX {
+            while self.shown.len() > 200 { self.shown.pop_front(); }
         }
         let shown = Arc::new(Shown::default());
         let shown_signal = shown.clone();
@@ -265,7 +294,7 @@ impl Surface {
             .draw_damaged(&self.scene, self.pending_bounds());
         self.renderer.observer = previous;
         self.pending = if encoded.load(Ordering::Acquire) {
-            self.shown = Some(shown);
+            self.shown.push_back(shown);
             Damage::None
         } else {
             Damage::Full
