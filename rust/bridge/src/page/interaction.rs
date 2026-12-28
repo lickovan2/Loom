@@ -5,7 +5,8 @@ use loom_runtime::{
     controls::{
         input_keys::System,
         field_drag::FieldRoom,
-        typing::{Press, Rows, Segmented, Typed},
+        key_entry::Action,
+        typing::{Press, Report, Rows, Segmented, Typed},
         Point,
         actions::Tap,
         batch::{Change, Input as Control, TimedInput},
@@ -88,8 +89,9 @@ fn typed(v: Input<'_>) -> Option<Typed<'_>> {
         &[Input::Int(15)] => Typed::Unmark,
         &[Input::Int(16), place] => Typed::Focus(integer(place), None),
         &[Input::Int(16), place, x, y, Input::Int(clicks), Input::Bool(extends)] => {
-            Typed::Focus(integer(place), Some(Press { point: point(x, y)?, word: clicks == 2, extends }))
+            Typed::Focus(integer(place), Some(Press { point: point(x, y)?, clicks, extends }))
         }
+        &[Input::Int(19), x, y, Input::Bool(extends)] => Typed::Drag(Press { point: point(x, y)?, clicks: 1, extends }),
         _ => return None,
     })
 }
@@ -107,6 +109,11 @@ fn field(live: &mut super::LivePage, question: &[Input<'_>]) -> Option<Vec<u8>> 
         [] => {
             if live.page.types_time() {
                 w.put(&identity.0.to_le_bytes())?;
+                return Some(w.0);
+            }
+            if let Some(place) = live.page.entry_place() {
+                w.put(&identity.0.to_le_bytes())?;
+                w.count(place)?;
                 return Some(w.0);
             }
             let edit = live.page.field_edit()?;
@@ -149,7 +156,8 @@ fn type_into(live: &mut super::LivePage, input: Typed<'_>, surface: Surface) -> 
     if live.metrics.missing {
         return None;
     }
-    if let Some(Press { point, word, extends }) = press {
+    if let Some(Press { point, clicks, extends }) = press.filter(|_| live.page.entry_place().is_none()) {
+        let word = clicks == 2;
         live.page.press_field(room, focused, !word, surface.now);
         if let Some(offset) = host.and_then(|host| (host.spot)(live.page.snapshot().ok()?.layout, point, word)) {
             let input = if extends && !word { Typed::Reach(offset) } else { Typed::Caret { offset, word } };
@@ -165,7 +173,7 @@ fn type_into(live: &mut super::LivePage, input: Typed<'_>, surface: Surface) -> 
     flags |= if outcome.stored.is_some() { 4 } else { 0 };
     flags |= if outcome.left { 8 } else { 0 };
     flags |= if outcome.returned { 16 } else { 0 };
-    flags |= if outcome.time.is_some() { 32 } else { 0 };
+    flags |= if !outcome.reports.is_empty() { 32 } else { 0 };
     w.byte(flags)?;
     if let Some(copied) = &outcome.copied {
         w.count(copied.len())?;
@@ -176,10 +184,19 @@ fn type_into(live: &mut super::LivePage, input: Typed<'_>, surface: Surface) -> 
         w.count(typed.len())?;
         w.put(typed.as_bytes())?;
     }
-    if let Some((place, time)) = outcome.time {
-        w.count(place)?;
-        for part in 0..3 {
-            w.u32(time.field(part).map_or(u32::MAX, |value| value as u32))?;
+    if !outcome.reports.is_empty() {
+        w.count(outcome.reports.len())?;
+        for (place, report) in outcome.reports {
+            w.count(place)?;
+            w.byte(match report {
+                Report::Entry(Action::Submit) => 1,
+                Report::Entry(Action::Focus(_)) => 2,
+                _ => 0,
+            })?;
+            match report {
+                Report::Time(time) => time.with_record(|value| library::input(&mut w, value))?,
+                Report::Entry(action) => action.with_record(|value| library::input(&mut w, value)).unwrap_or_else(|| w.byte(0))?,
+            }
         }
     }
     w.count(0)?;
@@ -534,7 +551,7 @@ mod tests {
             for extends in [false, true] {
                 let point = [Input::Int(16), Input::Int(2), Input::Double(12.), Input::Double(8.)];
                 let input = [&point[..], &[Input::Int(clicks), Input::Bool(extends)]].concat();
-                let press = Press { point: Point { x: 12., y: 8. }, word: clicks == 2, extends };
+                let press = Press { point: Point { x: 12., y: 8. }, clicks, extends };
                 assert!(matches!(typed(Input::List(&input)), Some(Typed::Focus(Some(2), Some(found))) if found == press));
             }
         }
