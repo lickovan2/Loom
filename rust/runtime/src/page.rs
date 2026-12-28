@@ -184,6 +184,7 @@ pub struct Page<'doc> {
     interaction: Option<Box<Interaction>>,
     pager_turns: Vec<Turn>,
     follows_pointer: bool,
+    framed_at: Option<f64>,
     slides: crate::layout::slides::Slides,
     session: Box<Session<'doc>>,
     layout: Box<PageLayout>,
@@ -533,6 +534,7 @@ impl<'doc> Page<'doc> {
             interaction: None,
             pager_turns: Vec::new(),
             follows_pointer: false,
+            framed_at: None,
             slides: Default::default(),
             session,
             layout,
@@ -841,7 +843,8 @@ impl<'doc> Page<'doc> {
         surface: Surface,
         host: &mut (impl TextHost + AccessHost),
     ) -> Result<Snapshot<'_, 'doc>> {
-        self.layout.draws_frame = true;
+        self.layout.draws_frame = self.framed_at != Some(surface.now);
+        self.framed_at = Some(surface.now);
         let result = self.step_events(events, scrolls, surface, host);
         self.layout.draws_frame = false;
         result?;
