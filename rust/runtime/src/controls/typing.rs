@@ -208,10 +208,11 @@ pub enum Typed<'a> {
     Reach(usize),
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Report<'a> {
     Time(TimeValue),
     Entry(Action<'a>),
+    Submit(String),
 }
 
 #[derive(Debug, Default, PartialEq)]

@@ -328,6 +328,10 @@ pub fn route(binding: &str, perform: impl FnOnce(&str) -> bool, forward: impl Fn
 }
 
 impl Entry {
+    pub fn text(&self) -> &str {
+        &self.text
+    }
+
     pub fn copied(&self) -> Option<String> {
         Some(self.selected().to_owned()).filter(|text| !text.is_empty())
     }
