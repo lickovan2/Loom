@@ -83,6 +83,10 @@ extension Screen {
             case let .element(_, beep), let .whole(_, beep):
                 shakeInRust(item.id, whole: item.whole, page)
                 if beep { Self.beep() }
+            case let .input(found, silent) where !silent && !found.style.disabled && Field.secret(found):
+                painter.shakes.begin(found, at: clock.now)
+                _ = focus(found, selectAll: true)
+                Self.beep()
             case let .input(found, silent):
                 shakeInRust(item.id, whole: false, page)
                 guard !silent else { continue }
