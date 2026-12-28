@@ -65,7 +65,7 @@ final class RustHostedPage {
         if document.nodes.contains(where: { $0.kind.isScroll }) {
             if !Screen.rustWheel { return "scrolling" }
             if runtime.hasBusy || runtime.hasGeometryBindings { return "scrolling with geometry or busy" }
-            if document.nodes.contains(where: { $0.kind.isScroll && holdsTime($0, document.nodes) }) { return "time picker in a list" }
+            if document.nodes.contains(where: { $0.kind.isScroll && holdsPicker($0, document.nodes) }) { return "time picker or key field in a list" }
             if document.uses(.pager), document.uses(.reveal, .onSwipe) { return "swipe actions on pages that turn" }
             let watched: [PropKey] = [.onScroll, .scrollBinding, .onMove]
             if document.nodes.contains(where: { $0.props.contains { watched.contains($0.key) } }) { return "scroll handler, position or movable rows" }
@@ -74,6 +74,7 @@ final class RustHostedPage {
             switch node.kind {
             case .textField where RustHostedPage.typesInto(node) && !["key", "fieldKey", "paste"].contains(where: runtime.hasHandler): break
             case .timePicker where Screen.rustKeys && document.slot(named: "$focusedField") == nil: break
+            case .keyEntry where Screen.rustKeys && !node.props.contains { $0.key == .onFocus } && document.slot(named: "$focusedField") == nil && !["key", "fieldKey", "paste"].contains(where: runtime.hasHandler): break
             case .textField, .searchField, .tokenField, .timePicker, .codeField, .keyEntry: return "field"
             case .scene3D: return "game or 3D scene"
             case .media: return "media"
@@ -84,8 +85,8 @@ final class RustHostedPage {
         return nil
     }
 
-    private static func holdsTime(_ node: Node, _ nodes: [Node]) -> Bool {
-        node.children.contains { nodes.indices.contains(Int($0)) && (nodes[Int($0)].kind == .timePicker || holdsTime(nodes[Int($0)], nodes)) }
+    private static func holdsPicker(_ node: Node, _ nodes: [Node]) -> Bool {
+        node.children.contains { nodes.indices.contains(Int($0)) && ([.timePicker, .keyEntry].contains(nodes[Int($0)].kind) || holdsPicker(nodes[Int($0)], nodes)) }
     }
 
     static func typesInto(_ node: Node) -> Bool {
