@@ -430,6 +430,7 @@ final class RustHostedPageTests: XCTestCase {
         let size = CGSize(width: 200, height: 120)
         func click(_ id: String, _ part: Int? = nil) -> Act {
             { screen in
+                screen.wakeHostedPage()
                 guard let e = find(screen, id) else { return XCTFail(id) }
                 let frame = part.map { TimeLayout(e, screen.type).fields[$0].frame } ?? CGRect(x: 2, y: 13, width: 4, height: 4)
                 screen.click(screen.window(e).apply(CGPoint(x: frame.midX, y: frame.midY)))
