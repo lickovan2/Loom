@@ -2620,8 +2620,10 @@ impl<'doc> Page<'doc> {
         };
         let (point, focus) = (press.point, state.controls.focus);
         let mut control = state.view.scene().ok_or(Error::PageFault)?.control_under(point);
+        let mut is_beside = false;
         if let Some(id) = control.filter(|&id| self.is_code(id)) {
             control = self.code_cell(id, point)?.map(|_| id);
+            is_beside = control.is_none() && !self.acts_around(id);
         }
         let instances = self.session.instances();
         let state = self.interaction.as_mut().ok_or(Error::PageFault)?;
@@ -2633,7 +2635,7 @@ impl<'doc> Page<'doc> {
         if is_time || state.view.declines_focus_at(point) {
             return Ok((focus, false));
         }
-        let is_free = control.is_none()
+        let is_free = is_beside || control.is_none()
             && self.pointer_route_with_platform(point, true, false, false, |_, _| false)? == crate::controls::page::PointerRoute::Page;
         let state = self.interaction.as_mut().ok_or(Error::PageFault)?;
         let scene = state.view.scene().filter(|_| is_free);
