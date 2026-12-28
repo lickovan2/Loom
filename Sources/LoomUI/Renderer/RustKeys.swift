@@ -61,6 +61,7 @@ extension Screen {
         guard let field, let index = rustFields.firstIndex(where: { $0 === field }) else { return false }
         Self.rustTypingScreen = self
         sendRust([[.int(16), .int(index), .double(Double(p.x)), .double(Double(p.y)), .int(clicks), .bool(modifiers & 1 != 0)]])
+        if askRustField([]) == nil { Self.leaveRustField() }
         return true
     }
 
