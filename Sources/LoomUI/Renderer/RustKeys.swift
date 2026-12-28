@@ -4,13 +4,13 @@ import LoomCore
 
 extension Screen {
     static var rustKeys = ProcessInfo.processInfo.environment["TG_RUST_KEYS"] != "0"
-    private static var rustField = (identity: [UInt8](), shown: RenderedField(session: .max - 1)), typesEntry = false
+    private static var rustField = (identity: [UInt8](), shown: RenderedField(session: .max - 1)), typesEntry = false, typesCode = false
     private(set) static var pressesRustField = false
     static var composesInRust: Bool { rustTypist != nil && rustField.shown.marked != nil }
 
     private static let rustKeyCodes: [String: Int] = [
         "left": 123, "right": 124, "down": 125, "up": 126, "escape": 53, "pageup": 116, "pagedown": 121, "home": 115,
-        "end": 119, "enter": 36, "backspace": 51, "delete": 117, "a": 0, "x": 7, "c": 8, "z": 6, "y": 16,
+        "end": 119, "enter": 36, "backspace": 51, "delete": 117, "a": 0, "x": 7, "c": 8, "z": 6, "y": 16, "tab": 48,
     ]
 
     static var rustTypist: Screen? { rustTypingScreen.flatMap { $0.drawsRustPage && $0.hostedPage != nil ? $0 : nil } }
@@ -18,12 +18,13 @@ extension Screen {
     func publishRustField() {
         guard Self.rustTypist === self else { return }
         guard var answer = askRustField([]) else { return RenderWindows.current.publish(RenderedField(session: 0)) }
-        let hidesText = [12, 44].contains(answer.data.count)
-        Self.typesEntry = answer.data.count == 44
+        let hidesText = [12, 44, 48].contains(answer.data.count)
+        (Self.typesEntry, Self.typesCode) = (answer.data.count == 44, answer.data.count == 48)
         let identity = answer.bytes(8), isSame = identity == Self.rustField.identity
         let session = isSame ? Self.rustField.shown.session : Self.rustField.shown.session - 1
         if hidesText {
-            Self.rustField = (identity, RenderedField(session: session, isSecret: true, frame: Self.typesEntry ? placement.bounds(answer.frame()) : .zero))
+            let frame = answer.data.count > 12 ? placement.bounds(answer.frame()) : .zero, caret = Self.typesCode ? UInt32(answer.number()) : 0
+            Self.rustField = (identity, RenderedField(session: session, isSecret: true, anchor: caret, caret: caret, frame: frame))
             return RenderWindows.current.publish(Self.rustField.shown)
         }
         var field = RenderedField(session: session, text: answer.string())
@@ -74,7 +75,7 @@ extension Screen {
     private var rustPickers: [Element] {
         var found: [Element] = []
         func collect(_ e: Element) {
-            if [.timePicker, .keyEntry].contains(e.kind) { found.append(e) }
+            if [.timePicker, .keyEntry, .codeField].contains(e.kind) { found.append(e) }
             e.children.forEach(collect)
         }
         collect(runtime.root)
@@ -90,17 +91,16 @@ extension Screen {
 
     func rustKey(_ name: String, modifiers: UInt32, window: (() -> Bool)?) {
         if !Self.composesInRust, window?() == true { return }
-        if name == "tab" {
-            sendRust([[.int(5), .bool(modifiers & 1 == 0)], [.int(19)]])
-            return _ = sendRust([[.int(15)]])
-        }
         guard let code = Self.rustKeyCodes[name] else { return }
         var flags = 0
         if modifiers & 1 != 0 { flags |= 1 << 17 }
         if modifiers & 2 != 0 { flags |= 1 << 18 }
         if modifiers & 4 != 0 { flags |= 1 << 19 }
         if modifiers & 16 != 0 { flags |= 1 << 20 }
-        sendRust([[.int(11), .int(code), name.count == 1 ? .string(name) : .null, .int(flags)]])
+        let takesTab = name != "tab" || Self.typesCode
+        guard !takesTab || !sendRust([[.int(11), .int(code), name.count == 1 ? .string(name) : .null, .int(flags)]]), name == "tab" else { return }
+        sendRust([[.int(5), .bool(modifiers & 1 == 0)], [.int(19)]])
+        sendRust([[.int(15)]])
     }
 
     func rustEdit(_ kind: UInt32, session: UInt32, range: Range<Int>?, text: String, selected: Range<Int>?) {
@@ -133,11 +133,13 @@ extension Screen {
                 switch kind {
                 case 1: submit(pickers[place], value.text)
                 case 2: pickers[place].style.onChange.map { runtime.perform(action: $0, on: pickers[place], arguments: [value], directInput: false) }
+                case 3: keep(pickers[place], value.fields?["code"]?.text ?? "", kind: value.fields?["kind"]?.text ?? "")
                 default: change(pickers[place], value)
                 }
             }
             hostedPage?.follow(runtime)
         }
+        if flags & 64 != 0 { Self.beep() }
         if flags & 8 != 0 { Self.leaveRustField() } else { publishRustField() }
         if flags & 16 != 0 { returned?() }
         return flags & 1 != 0

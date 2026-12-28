@@ -3271,7 +3271,7 @@ public final class Screen: LoomRuntimeDelegate, LoomFrameDriver {
         _ = field.sync(text: runtime.slots[Int(slot)].text)
     }
 
-    private func keep(_ e: Element, _ text: String, kind: String) {
+    func keep(_ e: Element, _ text: String, kind: String) {
         if let key = FieldTexts.key(e) { painter.texts[key] = text }
         if let slot = e.style.binding { runtime.set(slot: Int(slot), .string(text)) }
         if let action = e.style.onChange {
