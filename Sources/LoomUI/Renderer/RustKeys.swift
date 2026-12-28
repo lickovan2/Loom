@@ -4,7 +4,7 @@ import LoomCore
 
 extension Screen {
     static var rustKeys = ProcessInfo.processInfo.environment["TG_RUST_KEYS"] == "1"
-    private static var rustField = (identity: [UInt8](), shown: RenderedField(session: .max - 1))
+    private static var rustField = (identity: [UInt8](), shown: RenderedField(session: .max - 1)), dragsRustEntry = false
     static var composesInRust: Bool { rustTypist != nil && rustField.shown.marked != nil }
 
     private static let rustKeyCodes: [String: Int] = [
@@ -17,11 +17,11 @@ extension Screen {
     func publishRustField() {
         guard Self.rustTypist === self else { return }
         guard var answer = askRustField([]) else { return RenderWindows.current.publish(RenderedField(session: 0)) }
-        let typesTime = answer.data.count == 12
+        let hidesText = [12, 44].contains(answer.data.count)
         let identity = answer.bytes(8), isSame = identity == Self.rustField.identity
         let session = isSame ? Self.rustField.shown.session : Self.rustField.shown.session - 1
-        if typesTime {
-            Self.rustField = (identity, RenderedField(session: session, isSecret: true))
+        if hidesText {
+            Self.rustField = (identity, RenderedField(session: session, isSecret: true, frame: answer.data.count == 44 ? placement.bounds(answer.frame()) : .zero))
             return RenderWindows.current.publish(Self.rustField.shown)
         }
         var field = RenderedField(session: session, text: answer.string())
@@ -53,18 +53,25 @@ extension Screen {
 
     func pressRustField(_ p: CGPoint, clicks: Int, modifiers: UInt32) -> Bool {
         guard Self.rustKeys else { return false }
-        let target = drawsRustPage && hostedPage != nil ? hit(p) { [.textField, .timePicker].contains($0.kind) }?.element : nil
-        let field = target?.style.disabled == false ? target : nil
-        if target?.style.disabled == true, Self.rustTypist === self { return true }
+        Self.dragsRustEntry = false
+        let target = drawsRustPage && hostedPage != nil ? hit(p) { [.textField, .timePicker, .keyEntry].contains($0.kind) }?.element : nil
+        let field = target.flatMap { $0.kind == .timePicker ? !$0.style.disabled : Field.opens($0) } == true ? target : nil
+        if target != nil, field == nil, Self.rustTypist === self { return true }
         if let typist = Self.rustTypist, typist !== self || field == nil {
             typist.sendRust([[.int(16), .int(-1)]])
             Self.leaveRustField()
         }
         guard let field, let index = rustFields.firstIndex(where: { $0 === field }) else { return false }
         Self.rustTypingScreen = self
+        Self.dragsRustEntry = field.kind == .keyEntry
         sendRust([[.int(16), .int(index), .double(Double(p.x)), .double(Double(p.y)), .int(clicks), .bool(modifiers & 1 != 0)]])
         if askRustField([]) == nil { Self.leaveRustField() }
         return true
+    }
+
+    func dragRustEntry(_ p: CGPoint, modifiers: UInt32) {
+        guard Self.dragsRustEntry, Self.rustTypist === self else { return }
+        sendRust([[.int(19), .double(Double(p.x)), .double(Double(p.y)), .bool(modifiers & 1 != 0)]])
     }
 
     private var rustFields: [Element] {
@@ -85,7 +92,10 @@ extension Screen {
 
     func rustKey(_ name: String, modifiers: UInt32, window: (() -> Bool)?) {
         if !Self.composesInRust, window?() == true { return }
-        if name == "tab" { return sendRust([[.int(5), .bool(modifiers & 1 == 0)]]) }
+        if name == "tab" {
+            sendRust([[.int(5), .bool(modifiers & 1 == 0)]])
+            return sendRust([[.int(15)]])
+        }
         guard let code = Self.rustKeyCodes[name] else { return }
         var flags = 0
         if modifiers & 1 != 0 { flags |= 1 << 17 }
@@ -117,8 +127,16 @@ extension Screen {
         if flags & 4 != 0 { _ = runtime.set(slot: answer.number(), .string(answer.string())) }
         if flags & 32 != 0 {
             wakeHostedPage()
-            let place = answer.number(), time = (0..<3).map { _ in answer.number() }, fields = rustFields
-            if fields.indices.contains(place) { change(fields[place], LoomTimeValue(hours: time[0], minutes: time[1], seconds: time[2] == Int(UInt32.max) ? nil : time[2]).value) }
+            let fields = rustFields
+            var reports = LoomRustReader(data, start: answer.at)
+            for _ in 0..<(reports.count() ?? 0) {
+                guard let place = reports.count(), let kind = reports.byte(), let value = reports.value(), fields.indices.contains(place) else { break }
+                switch kind {
+                case 1: submit(fields[place], value.text)
+                case 2: fields[place].style.onChange.map { runtime.perform(action: $0, on: fields[place], arguments: [value], directInput: false) }
+                default: change(fields[place], value)
+                }
+            }
             hostedPage?.follow(runtime)
         }
         if flags & 8 != 0 { Self.leaveRustField() } else { publishRustField() }
