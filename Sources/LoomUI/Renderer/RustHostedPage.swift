@@ -73,6 +73,7 @@ final class RustHostedPage {
         for node in document.nodes {
             switch node.kind {
             case .textField where RustHostedPage.typesInto(node) && !["key", "fieldKey", "paste"].contains(where: runtime.hasHandler): break
+            case .timePicker where Screen.rustKeys && document.slot(named: "$focusedField") == nil: break
             case .textField, .searchField, .tokenField, .timePicker, .codeField, .keyEntry: return "field"
             case .scene3D: return "game or 3D scene"
             case .media: return "media"
@@ -84,7 +85,7 @@ final class RustHostedPage {
     }
 
     private static func holdsField(_ node: Node, _ nodes: [Node]) -> Bool {
-        node.children.contains { nodes.indices.contains(Int($0)) && (nodes[Int($0)].kind == .textField || holdsField(nodes[Int($0)], nodes)) }
+        node.children.contains { nodes.indices.contains(Int($0)) && ([.textField, .timePicker].contains(nodes[Int($0)].kind) || holdsField(nodes[Int($0)], nodes)) }
     }
 
     static func typesInto(_ node: Node) -> Bool {
@@ -121,6 +122,11 @@ final class RustHostedPage {
         for fade in fades { _ = observe(fade.command) }
         fades = []
         return step(nextSurface, events, [])
+    }
+
+    func follow(_ runtime: LoomRuntime) {
+        runtime.deferFlushForRust()
+        if let surface { _ = step(surface, runtime.takeRustEvents(), []) }
     }
 
     private func step(_ next: Surface, _ events: [Value], _ scrolls: [Value]) -> Bool {
