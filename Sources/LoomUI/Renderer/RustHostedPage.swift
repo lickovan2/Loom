@@ -526,7 +526,7 @@ extension Screen {
             if held.holdsLists { held.wakeLists { self.relayout() } }
             self.runHandlers(in: size, at: time)
         }
-        if needsSwiftLayout || physicsSimulation != nil && (runtime.hasPendingChanges || runtime.hasDeferredRust) { hear() }
+        if needsSwiftLayout || (physicsSimulation != nil || holdsInput) && (runtime.hasPendingChanges || runtime.hasDeferredRust) { hear() }
         hostedPage = held
         held.rowRules = .init(fades: session.hostRules.fadesOffscreenMoves, backdrop: session.hostRules.moveBackdrop)
         let flags = (theme.isDark ? 1 : 0) | (rightToLeft ? 2 : 0) | (LoomStandardLibrary.reduceMotion ? 4 : 0) | 16 | (GlassSetting.reducesTransparency ? 32 : 0) | (!painter.glass.keyWindow() ? 64 : 0) | (painter.nativeControls.contains(.textField) ? 128 : 0)
