@@ -669,6 +669,7 @@ final class RustHostedPageTests: XCTestCase {
         }
         for end in [3, 4, 8, 9, 11, 13, 16, 19, 23, 25, 29, 30, 32, 35, 38, acts.count] {
             let swift = try play(rust: false, until: end), rust = try play(rust: true, until: end)
+            for (n, d) in [("s", swift.1), ("r", rust.1)] where swift.1 != rust.1 { print("Executed PIC\(end)\(n) \(d.base64EncodedString()) END") }
             for (swift, rust) in zip(swift.0, rust.0) { XCTAssertEqual(swift, rust) }
             XCTAssertEqual(swift.1, rust.1, "the picture after \(acts[end - 1].0)")
         }
