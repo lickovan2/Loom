@@ -121,7 +121,7 @@ impl Signs {
 
 impl PageLayout {
     pub(crate) fn follow_signs(&mut self, session: &Session<'_>, time: f64) -> Result<()> {
-        if self.signs.is_empty() {
+        if self.signs.is_empty() || !self.draws_frame {
             return Ok(());
         }
         for (name, sign) in std::mem::take(&mut self.signs.asked) {
