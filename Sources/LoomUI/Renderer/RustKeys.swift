@@ -1,6 +1,7 @@
 #if os(Linux) || os(Windows)
 import Foundation
 import LoomCore
+import CLoomBridge
 
 extension Screen {
     static var rustKeys = ProcessInfo.processInfo.environment["TG_RUST_KEYS"] != "0"
@@ -47,6 +48,66 @@ extension Screen {
         guard let data = typist.askRustField([.double(Double(p.x)), .double(Double(p.y)), .null]) else { return nil }
         var answer = LoomRustReader(data, start: 4)
         return answer.count()
+    }
+
+    var asksRust: Bool { drawsRustPage && Self.rustKeys && hostedPage?.takesKeys == true && painter.field == nil && painter.timeEntry == nil && focused == nil }
+
+    @discardableResult
+    private func findRustField(_ id: String, _ found: Int) -> Bool {
+        let last = Self.rustTypist
+        if last !== self { takeRustKeys(except: self) }
+        Self.rustTypingScreen = self
+        guard sendRust([[.int(16), .string(id), .int(found)]]) else {
+            if last !== self { Self.rustTypingScreen = nil }
+            return false
+        }
+        sendRust([[.int(19)]])
+        return true
+    }
+
+    func answerRustWishes() {
+        if leavesRust { leaveRust() }
+        if let wanted = wantedFocus, asksRust, hasKeyboard() {
+            wantedFocus = nil
+            if let id = wanted.id { findRustField(id, wanted.selectAll ? 1 : 0) } else if !holdsKeyboard, meta("typeFocus")?.asString.map({ findRustField($0, 0) }) != true { findRustField("", 0) }
+        }
+        guard !wantedShakes.isEmpty, let page = hostedPage?.handle else { return }
+        let wanted = wantedShakes
+        wantedShakes = []
+        wakeHostedPage()
+        for item in wanted {
+            switch item.whole ? LoomShakeMotion.wholePlan(id: item.id, in: runtime.root, silent: item.silent) : LoomShakeMotion.plan(id: item.id, in: runtime.root, silent: item.silent) {
+            case .none: continue
+            case .beep: Self.beep()
+            case .codeFieldEmptyCell: findRustField(item.id, 2)
+            case let .element(_, beep), let .whole(_, beep):
+                shakeInRust(item.id, whole: item.whole, page)
+                if beep { Self.beep() }
+            case let .input(found, silent):
+                shakeInRust(item.id, whole: false, page)
+                guard !silent else { continue }
+                if rustFieldElement === found { findRustField(item.id, 1) }
+                Self.beep()
+            }
+        }
+        redraw()
+    }
+
+    private func shakeInRust(_ id: String, whole: Bool, _ page: UInt64) {
+        let packet = LoomRustPacket(.list([.list([.int(1), .string(id), .bool(whole)])])).bytes
+        _ = try? loom_page_point_out(page, packet, packet.count).bytes()
+    }
+
+    private var rustFieldElement: Element? {
+        guard Self.rustTypist === self, let identity = Self.rustField.identity, let page = hostedPage?.handle else { return nil }
+        let place = loom_page_told_place(page, identity)
+        return place == .max ? nil : element(Int32(truncatingIfNeeded: place >> 32), UInt32(truncatingIfNeeded: place))
+    }
+
+    func leaveRust() {
+        leavesRust = false
+        guard let typist = Self.rustTypist, sequence(first: typist, next: \.enclosing).contains(where: { $0 === self }) else { return }
+        takeRustKeys()
     }
 
     private var rustSelection: String? {
