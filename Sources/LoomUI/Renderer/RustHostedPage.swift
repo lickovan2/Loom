@@ -66,6 +66,7 @@ final class RustHostedPage {
             switch node.kind {
             case .textField where RustHostedPage.typesInto(node) && !["key", "fieldKey", "paste"].contains(where: runtime.hasHandler): break
             case .timePicker where Screen.rustKeys && document.slot(named: "$focusedField") == nil: break
+            case .keyEntry where Screen.rustKeys && !node.props.contains { $0.key == .onFocus } && document.slot(named: "$focusedField") == nil && !["key", "fieldKey", "paste"].contains(where: runtime.hasHandler): break
             case .textField, .searchField, .tokenField, .timePicker, .codeField, .keyEntry: return "field"
             case .scene3D: return "game or 3D scene"
             case .media: return "media"
@@ -77,7 +78,7 @@ final class RustHostedPage {
     }
 
     private static func holdsField(_ node: Node, _ nodes: [Node]) -> Bool {
-        node.children.contains { nodes.indices.contains(Int($0)) && ([.textField, .timePicker].contains(nodes[Int($0)].kind) || holdsField(nodes[Int($0)], nodes)) }
+        node.children.contains { nodes.indices.contains(Int($0)) && ([.textField, .timePicker, .keyEntry].contains(nodes[Int($0)].kind) || holdsField(nodes[Int($0)], nodes)) }
     }
 
     static func typesInto(_ node: Node) -> Bool {

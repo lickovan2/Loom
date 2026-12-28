@@ -892,11 +892,12 @@ mod tests {
         assert_eq!(send(&[Input::Int(13), Input::Text("40 000")]), "1 0 kind=paste text=40 000");
         assert_eq!(key(36, Input::Null, 0), "1 1 12.5");
         ask(&[Input::Int(5), Input::Bool(true)]);
-        assert_eq!(send(&[Input::Int(15)]), [focus(1, false), focus(2, true)].join(", "));
+        assert_eq!(send(&[Input::Int(15)]), focus(1, false));
         assert_eq!(send(&[Input::Int(12), Input::Text("7")]), "");
-        assert_eq!(press(1, 55., 1), [focus(2, false), focus(1, true), point("click", 30, 1, false, false)].join(", "));
+        assert_eq!(press(1, 55., 1), [focus(1, true), point("click", 30, 1, false, false)].join(", "));
         assert_eq!(key(53, Input::Null, 0), focus(1, false));
         assert_eq!(press(2, 65., 1), focus(2, true));
+        assert_eq!(send(&[Input::Int(12), Input::Text("7")]), "");
         assert_eq!(press(0, 25., 1), focus(2, false));
         assert!(crate::free(id));
     }
