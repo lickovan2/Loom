@@ -12,7 +12,7 @@ use crate::{
         widgets::Kind as Control,
     },
     layout::{page::TextHost, tree::Kind},
-    model::Value,
+    model::{Frame, Value},
     values::{Error, Result},
 };
 
@@ -20,8 +20,9 @@ const TEXT: u16 = 0;
 const MARKERS: u16 = 66;
 
 impl Page<'_> {
-    pub fn entry_place(&self) -> Option<usize> {
-        self.focus().filter(|&instance| self.is_entry(instance)).map(|instance| self.field_place(instance))
+    pub fn entry_frame(&mut self) -> Option<Frame> {
+        let instance = self.focus().filter(|&instance| self.is_entry(instance))?;
+        Some(self.control_frame(instance).unwrap_or_default())
     }
 
     pub(super) fn focus(&self) -> Option<u32> {
@@ -99,8 +100,13 @@ impl Page<'_> {
         if action == Action::Ignored {
             return Ok(Outcome::default());
         }
+        let place = self.field_place(instance);
+        if action == Action::Submit {
+            let reports = vec![(place, Report::Submit(entry.text().to_owned()))];
+            return Ok(Outcome { handled: true, reports, ..Outcome::default() });
+        }
         let copied = (action == Action::Command("cut", false)).then(|| entry.copied()).flatten();
-        let reports = vec![(self.field_place(instance), Report::Entry(action))];
+        let reports = vec![(place, Report::Entry(action))];
         Ok(Outcome { handled: true, copied, reports, ..Outcome::default() })
     }
 
