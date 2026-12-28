@@ -2699,6 +2699,9 @@ impl<'doc> Page<'doc> {
         use crate::controls::{field_display::FieldUpdate, typing::{Outcome, Typed, Typing}};
         self.step(&[], &[], surface, host)?;
         self.sync_controls()?;
+        if let Typed::Find(name, found) = input {
+            return self.find_input(name, found, rules, rows, system, surface, host);
+        }
         let (mut committed, mut takes_press, mut part, mut cell) = (None, None, None, None);
         let was = self.focus();
         if let Typed::Focus(place, press) = input {
@@ -3355,6 +3358,7 @@ pub(crate) mod row_drag;
 
 mod code_input;
 mod entry_input;
+mod find_input;
 mod time_input;
 
 #[cfg(test)]
