@@ -718,6 +718,7 @@ final class RustHostedPageTests: XCTestCase {
             let window = TestRenderWindow(), screen = try open(source, size)
             var log: [String] = [], heard = "", now = 0.0
             window.screen = screen
+            screen.clock.uptime = { 0 }
             Screen.beep = { heard += " beep" }
             screen.emitted = { name, args in
                 let fields = args.first?.fields.map { $0.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value.text)" }.joined(separator: " ") }
@@ -726,12 +727,14 @@ final class RustHostedPageTests: XCTestCase {
             }
             let picture = try captureData(size, frame: { scale in window.perform { screen.frame(size, scale: scale, time: now) } }, step: { step in
                 XCTAssertEqual(screen.drawsRustPage, rust, "\(step)")
+                if step > 0 {
+                    let field = window.field
+                    log.append("\(acts[step - 1].0): \(screen.runtime.value(of: "note")?.text ?? "") \(screen.editing) \(field?.isSecret == true) \(field?.isSecret == true ? field?.frame ?? .zero : .zero)\(heard)")
+                    heard = ""
+                }
                 guard step < end else { return false }
                 now += 0.05
                 window.perform { acts[step].1(screen) }
-                let field = window.field
-                log.append("\(acts[step].0): \(screen.runtime.value(of: "note")?.text ?? "") \(screen.editing) \(field?.isSecret == true) \(field?.isSecret == true ? field?.frame ?? .zero : .zero)\(heard)")
-                heard = ""
                 return true
             })
             return (log, picture)
