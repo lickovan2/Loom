@@ -146,6 +146,7 @@ impl access::ToldPlaces for ToldView<'_> {
 #[derive(Default)]
 struct Interaction {
     controls: Controls,
+    system: Option<crate::controls::input_keys::System>,
     actions: Actions,
     view: ControlPage,
     drops: DropTargets,
@@ -835,9 +836,17 @@ impl<'doc> Page<'doc> {
         surface: Surface,
         host: &mut (impl TextHost + AccessHost),
     ) -> Result<Snapshot<'_, 'doc>> {
-        self.step_events(events, scrolls, surface, host)?;
+        self.layout.draws_frame = true;
+        let result = self.step_events(events, scrolls, surface, host);
+        self.layout.draws_frame = false;
+        result?;
         self.look_again(surface, host)?;
         self.snapshot()
+    }
+
+    fn catch_up(&mut self, surface: Surface, host: &mut (impl TextHost + AccessHost)) -> Result<()> {
+        self.step_events(&[], &[], surface, host)?;
+        self.look_again(surface, host)
     }
 
     fn step_events(
@@ -2472,7 +2481,7 @@ impl<'doc> Page<'doc> {
         surface: Surface,
         host: &mut (impl TextHost + AccessHost),
     ) -> Result<bool> {
-        self.step(&[], &[], surface, host)?;
+        self.catch_up(surface, host)?;
         if contents.kinds.is_empty() {
             return Ok(false);
         }
@@ -2491,7 +2500,7 @@ impl<'doc> Page<'doc> {
         surface: Surface,
         host: &mut (impl TextHost + AccessHost),
     ) -> Result<()> {
-        self.step(&[], &[], surface, host)?;
+        self.catch_up(surface, host)?;
         self.move_drag(None, contents, surface, host)?;
         Ok(())
     }
@@ -2503,7 +2512,7 @@ impl<'doc> Page<'doc> {
         surface: Surface,
         host: &mut (impl TextHost + AccessHost),
     ) -> Result<bool> {
-        self.step(&[], &[], surface, host)?;
+        self.catch_up(surface, host)?;
         self.sync_controls()?;
         let state = self.interaction.as_mut().ok_or(Error::PageFault)?;
         let target = state
@@ -2729,8 +2738,9 @@ impl<'doc> Page<'doc> {
         host: &mut (impl TextHost + AccessHost),
     ) -> Result<crate::controls::typing::Outcome<'t>> {
         use crate::controls::{field_display::FieldUpdate, typing::{Keeper, Outcome, Typed, Typing}};
-        self.step(&[], &[], surface, host)?;
+        self.catch_up(surface, host)?;
         self.sync_controls()?;
+        self.interaction.as_mut().ok_or(Error::PageFault)?.system = Some(system);
         let (mut committed, mut takes_press, mut part, mut cell) = (None, None, None, None);
         let was = self.focus();
         if let Typed::Focus(place, press) = input {
@@ -3057,15 +3067,16 @@ impl<'doc> Page<'doc> {
                 }
                 Ok(changed || redraws)
             })?;
-            use crate::controls::{batch::Input, field_display::FieldUpdate};
+            use crate::controls::{batch::Input, field_display::FieldUpdate, typing::Typing};
             let pending = interaction.controls.pending_field.take().map(|index| inputs[index].event);
             let selected;
             let field = if let Some(Input::Field(update)) = pending {
                 Some(update)
             } else if let Some(Input::Traverse { .. }) = pending
                 && let Some(instance) = interaction.controls.focus
-                && let Some(typing) = &mut interaction.typing
-                && typing.can_select_on_tab(previous_focus.and_then(|from| self.layout.active_field(from)))
+                && let Some(system) = interaction.system
+                && let active = previous_focus.and_then(|from| self.layout.active_field(from))
+                && interaction.typing.as_ref().map_or(active.is_none(), |typing| typing.can_select_on_tab(active))
                 && let Some(node) = self.session.instances().get(instance as usize)
                 && node.kind == Kind::TextField as u8
                 && !access::is_secret(&self.session, instance)?
@@ -3073,6 +3084,7 @@ impl<'doc> Page<'doc> {
                 && let Some(lines) = typing_lines(&self.session, props)
             {
                 let text = self.layout.content(&self.session, instance)?.0;
+                let typing = interaction.typing.get_or_insert_with(|| Typing::new(node.identity, &text, lines > 1, 0, system));
                 typing.tab_to(node.identity, &text, lines > 1);
                 selected = typing.editor.edit.for_display();
                 Some(FieldUpdate { identity: node.identity, edit: &selected, key_window: true })
