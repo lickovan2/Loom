@@ -467,6 +467,7 @@ extension Screen {
         painter.rowMoves.removeSettled(at: time)
         guard held.startSlides() else { return refuse(held.reason ?? "moved rows") }
         if let pins = painter.rowPins, !pins.update(self, on: held, again: step) { return refuse(held.reason ?? "pinned views") }
+        if wantedFocus != nil, hasKeyboard(), !(Self.rustKeys && held.takesKeys) { return "keyboard focus" }
         return nil
     }
 
