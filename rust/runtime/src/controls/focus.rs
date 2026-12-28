@@ -172,14 +172,9 @@ impl Scene<'_> {
         })
     }
 
-    fn is_open(&self, id: u32) -> bool {
-        let control = self.targets[id as usize].control;
-        !control.disabled && !control.busy
-    }
-
     fn input_within(&self, instances: &[Instance], id: u32, depth: usize) -> Option<u32> {
         match Kind::from_code(instances[id as usize].kind) {
-            Some(kind) if kind.is_input() && kind != Kind::TimePicker && self.is_open(id) => return Some(id),
+            Some(kind) if kind.is_input() && !matches!(kind, Kind::TimePicker | Kind::CodeField) => return Some(id),
             _ if depth == 0 => return None,
             _ => (),
         }

@@ -630,7 +630,7 @@ final class RustHostedPageTests: XCTestCase {
             }
         }
         let type: (String) -> Act = { text in { $0.edit(0, session: 0, range: nil, text: text, selected: nil) } }
-        let paste: (String) -> Act = { text in { $0.edit(4, session: 0, range: nil, text: text, selected: nil) } }
+        let paste: (String) -> Act = { text in { $0.paste(text) } }
         let key: (String, UInt32) -> Act = { name, modifiers in { $0.key(name, modifiers: modifiers) } }
         let acts: [(String, Act)] = [
             ("beside", click("code", -1)), ("nothing", type("1")), ("second", click("code", 1)), ("back", key("backspace", 0)), ("right", key("right", 0)), ("right again", key("right", 0)),
