@@ -15,6 +15,7 @@ extension Screen {
 
     #if os(Linux) || os(Windows)
     func finishRustPage(at time: Double) {
+        wakeHostedPage()
         publishRustField()
         if hostedPage != nil, parent == nil, let next = describe(at: time) { RenderWindows.current.wake(after: next) }
     }
