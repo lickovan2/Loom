@@ -161,6 +161,8 @@ struct Interaction {
     rich_text: Option<(u64, u32, bool)>,
     resting: crate::controls::tooltip::RestingPointer,
     typing: Option<crate::controls::typing::Typing>,
+    entry: Option<crate::identity::InstanceId>,
+    entry_clicks: i64,
 }
 
 fn typing_lines(session: &Session<'_>, props: &[crate::session::EvaluatedProperty]) -> Option<i64> {
@@ -2619,19 +2621,35 @@ impl<'doc> Page<'doc> {
         Ok((scene.and_then(|scene| scene.field_near(self.session.instances(), point)), false))
     }
 
-    pub fn type_into(
+    pub fn type_into<'t>(
         &mut self,
-        input: crate::controls::typing::Typed<'_>,
+        input: crate::controls::typing::Typed<'t>,
         rules: &impl crate::controls::characters::Characters,
         rows: &crate::controls::typing::Rows,
         system: crate::controls::input_keys::System,
         surface: Surface,
         host: &mut (impl TextHost + AccessHost),
-    ) -> Result<crate::controls::typing::Outcome> {
+    ) -> Result<crate::controls::typing::Outcome<'t>> {
+        let mut outcome = self.type_in(input, rules, rows, system, surface, host)?;
+        let turned = self.turn_entry();
+        outcome.reports.splice(..0, turned);
+        Ok(outcome)
+    }
+
+    fn type_in<'t>(
+        &mut self,
+        input: crate::controls::typing::Typed<'t>,
+        rules: &impl crate::controls::characters::Characters,
+        rows: &crate::controls::typing::Rows,
+        system: crate::controls::input_keys::System,
+        surface: Surface,
+        host: &mut (impl TextHost + AccessHost),
+    ) -> Result<crate::controls::typing::Outcome<'t>> {
         use crate::controls::{field_display::FieldUpdate, typing::{Outcome, Typed, Typing}};
         self.step(&[], &[], surface, host)?;
         self.sync_controls()?;
         let (mut committed, mut takes_press, mut part) = (None, None, None);
+        let was = self.focus();
         if let Typed::Focus(place, press) = input {
             let (next, is_under) = self.field_to_focus(place, press)?;
             takes_press = press.map(|_| is_under);
@@ -2644,7 +2662,7 @@ impl<'doc> Page<'doc> {
             }
             if next != self.interaction.as_ref().and_then(|state| state.controls.focus) {
                 if self.field_edit().is_some_and(|edit| edit.marked().is_some()) {
-                    committed = self.type_into(Typed::Unmark, rules, rows, system, surface, host)?.stored;
+                    committed = self.type_in(Typed::Unmark, rules, rows, system, surface, host)?.stored;
                 }
                 let next = self.field_to_focus(place, press)?.0;
                 self.move_focus(next, surface, host)?;
@@ -2659,6 +2677,13 @@ impl<'doc> Page<'doc> {
         }
         if let Some(instance) = self.interaction.as_ref().and_then(|state| state.controls.focus).filter(|&instance| self.is_time(instance)) {
             return self.type_time(instance, input, rules, surface, host);
+        }
+        if let Some(instance) = self.focus().filter(|&instance| self.is_entry(instance)) {
+            let outcome = match input {
+                Typed::Focus(_, Some(press)) if takes_press == Some(true) => self.point_entry(instance, "click", press, was == Some(instance))?,
+                _ => self.type_entry(instance, input, rules, surface, host)?,
+            };
+            return Ok(Outcome { stored: committed, ..outcome });
         }
         let interaction = self.interaction.as_mut().ok_or(Error::PageFault)?;
         let focused = interaction.controls.focus.and_then(|id| {
@@ -3257,6 +3282,7 @@ impl<'doc> Page<'doc> {
 pub mod hosted;
 pub(crate) mod row_drag;
 
+mod entry_input;
 mod time_input;
 
 #[cfg(test)]
