@@ -96,8 +96,8 @@ fn field(live: &mut super::LivePage, question: &[Input<'_>]) -> Option<Vec<u8>> 
     let identity = live.page.focused_identity()?;
     let host = TYPING.get()?;
     let mut w = frame::Writer(b"LPU1".to_vec());
-    let frame = |units| {
-        let Frame { x, y, width, height } = (host.rows)(identity).frame(units);
+    let frame = |units, upstream| {
+        let Frame { x, y, width, height } = (host.rows)(identity).frame(units, upstream);
         [x, y, width, height]
     };
     match question {
@@ -110,9 +110,9 @@ fn field(live: &mut super::LivePage, question: &[Input<'_>]) -> Option<Vec<u8>> 
             for number in [edit.anchor() as u32, edit.caret() as u32, marked[0], marked[1], edit.undo_depth() as u32] {
                 w.u32(number)?;
             }
-            w.floats(&frame(edit.selection()))?;
+            w.floats(&frame(edit.selection(), edit.upstream))?;
         }
-        &[start, end] => w.floats(&frame(integer(start)?..integer(end)?))?,
+        &[start, end] => w.floats(&frame(integer(start)?..integer(end)?, false))?,
         &[x, y, Input::Null] => w.count((host.spot)(identity, point(x, y)?, false)?)?,
         _ => return None,
     }
