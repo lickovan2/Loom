@@ -70,6 +70,22 @@ final class PageCompositionTests: XCTestCase {
                 screen.edit(0, session: 0, range: nil, text: "one\ntwo", selected: nil)
             },
             {
+                let field = try XCTUnwrap(find(screen, "draft"))
+                print("error: probe one", window.field!.frame, field.frame, FieldLayout(field, screen.type, field: nil, texts: screen.painter.texts).caret(7))
+            },
+            {
+                let field = try XCTUnwrap(find(screen, "draft"))
+                print("error: probe two", window.field!.frame, field.frame, FieldLayout(field, screen.type, field: nil, texts: screen.painter.texts).caret(7))
+                screen.key("left", modifiers: 0)
+            },
+            {
+                let field = try XCTUnwrap(find(screen, "draft"))
+                print("error: probe left", window.field!.frame, field.frame)
+                screen.key("right", modifiers: 0)
+            },
+            {
+                let field = try XCTUnwrap(find(screen, "draft"))
+                print("error: probe right", window.field!.frame, field.frame)
                 try check("one\ntwo", nil, caret: 7, in: "draft")
                 screen.key("escape", modifiers: 0)
             },

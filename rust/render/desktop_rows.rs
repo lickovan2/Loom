@@ -1273,6 +1273,7 @@ pub(super) fn shape<'a>(
         if field.editing() || !field.wraps() {
             let size = Size { width: measured.reach.ceil(), height: measured.size.height };
             let shift = desktop_field::shift(output, request.inner, size, block.handle(), rows, &laid.grid, request.suffix.is_some());
+            eprintln!("error: probe rows={} inner={:?} size={size:?} answer={:?} shift={shift:?} origin={origin:?}", rows.len(), request.inner, measured.answer(true).size);
             origin = [origin[0] - shift[0], origin[1] - shift[1]];
         }
         if let Some(font) = spans.first().map(|span| span.face)
