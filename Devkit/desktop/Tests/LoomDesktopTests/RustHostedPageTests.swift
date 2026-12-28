@@ -554,7 +554,7 @@ final class RustHostedPageTests: XCTestCase {
         }
         func click(_ id: String, clicks: Int = 1, modifiers: UInt32 = 0) -> Act { at(id, 20) { $0.click($1, clicks: clicks, modifiers: modifiers) } }
         let type: (String) -> Act = { text in { $0.edit(0, session: 0, range: nil, text: text, selected: nil) } }
-        let paste: (String) -> Act = { text in { $0.edit(4, session: 0, range: nil, text: text, selected: nil) } }
+        let paste: (String) -> Act = { text in { $0.paste(text) } }
         let key: (String, UInt32) -> Act = { name, modifiers in { $0.key(name, modifiers: modifiers) } }
         let drag = at("entry", 30) { screen, p in
             screen.down(p, button: 0, clicks: 1, modifiers: 0)
