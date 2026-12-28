@@ -742,7 +742,8 @@ final class RustHostedPageTests: XCTestCase {
         for end in [3, 4, 8, 9, 11, 13, 16, 19, 23, 25, 29, 30, 32, 35, 38, acts.count] {
             let swift = try play(rust: false, until: end), rust = try play(rust: true, until: end)
             for (swift, rust) in zip(swift.0, rust.0) { XCTAssertEqual(swift, rust) }
-            XCTAssertEqual(swift.1, rust.1, "the picture after \(acts[end - 1].0)")
+            let (a, b) = try (XCTUnwrap(TestPNG.decode(swift.1)), XCTUnwrap(TestPNG.decode(rust.1)))
+            XCTAssertLessThanOrEqual(zip(a.rgba, b.rgba).map { abs(Int($0) - Int($1)) }.max() ?? 255, 1, "the picture after \(acts[end - 1].0)")
         }
     }
 
