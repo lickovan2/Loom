@@ -31,7 +31,7 @@ struct Laid {
 }
 
 thread_local! {
-    static LAID: RefCell<Option<(InstanceId, f64, Vec<Laid>)>> = const { RefCell::new(None) };
+    static LAID: RefCell<Option<(InstanceId, Frame, Vec<Laid>)>> = const { RefCell::new(None) };
 }
 
 fn clusters(text: &str) -> Vec<usize> {
@@ -40,7 +40,7 @@ fn clusters(text: &str) -> Vec<usize> {
 
 fn laid_rows(identity: InstanceId) -> Rows {
     LAID.with_borrow(|laid| {
-        let Some((_, visible, lines)) = laid.as_ref().filter(|laid| laid.0 == identity) else {
+        let Some(&(_, area, ref lines)) = laid.as_ref().filter(|laid| laid.0 == identity) else {
             return Rows::default();
         };
         let rows = lines
@@ -56,7 +56,7 @@ fn laid_rows(identity: InstanceId) -> Rows {
                 }
             })
             .collect();
-        Rows { rows, visible_height: *visible }
+        Rows { rows, area }
     })
 }
 
@@ -289,7 +289,7 @@ pub(super) fn paint(
                 Laid { units, y: f64::from(row.baseline) - ascent, height, letters, continued }
             })
             .collect();
-        LAID.set(Some((active.identity, area.height, laid)));
+        LAID.set(Some((active.identity, area, laid)));
     }
     let shape = Shape::new(rows, &lines, prefix, edit);
     let field = shape.layout(area, align)?;

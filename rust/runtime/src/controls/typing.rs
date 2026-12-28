@@ -52,10 +52,24 @@ pub struct Row {
 #[derive(Default)]
 pub struct Rows {
     pub rows: Vec<Row>,
-    pub visible_height: f64,
+    pub area: Frame,
 }
 
 impl Rows {
+    pub fn frame(&self, units: Range<usize>) -> Frame {
+        let covered = self.rows.iter().find_map(|row| {
+            let (start, end) = (units.start.max(row.units.start), units.end.min(row.units.end));
+            let [from, to] = [start, end].map(|unit| row.places.place(unit).map(|place| place.x));
+            let (from, to) = (start < end).then_some(from.zip(to))??;
+            Some(Frame { x: from.min(to), y: row.y, width: (to - from).abs(), height: row.height })
+        });
+        let found = covered.unwrap_or_else(|| self.caret(Caret { index: units.start, upstream: false }));
+        let area = self.area;
+        let across = [found.x, found.x + found.width].map(|x| x.max(area.x).min(area.x + area.width));
+        let down = [found.y, found.y + found.height].map(|y| y.max(area.y).min(area.y + area.height));
+        Frame { x: across[0], y: down[0], width: across[1] - across[0], height: down[1] - down[0] }
+    }
+
     fn row(&self, at: Caret) -> Option<(usize, &Row)> {
         let found = if at.upstream {
             self.rows.iter().position(|r| r.units.end >= at.index)
@@ -148,7 +162,7 @@ impl TextGeometry for Rows {
     fn metrics(&self) -> PageMetrics {
         PageMetrics {
             used_height: self.rows.last().map_or(0., |r| r.y + r.height),
-            visible_height: self.visible_height,
+            visible_height: self.area.height,
             line_height: self.rows.first().map_or(0., |r| r.height),
         }
     }
@@ -168,6 +182,12 @@ pub enum Typed<'a> {
         start: usize,
         end: usize,
     },
+    Replace {
+        range: [usize; 2],
+        text: &'a str,
+        marked: Option<[usize; 2]>,
+    },
+    Select([usize; 2]),
     Unmark,
     Focus(Option<usize>, Option<(Point, bool)>),
     Caret { offset: usize, word: bool },
@@ -245,8 +265,21 @@ impl Typing {
                 self.editor.edit.mark(text, Some(start..end));
                 self.editing.reset_selection();
             }
-            Typed::Unmark => self.editor.edit.unmark(rules)?,
-            Typed::Focus(..) => {}
+            Typed::Replace { range: [from, to], text, marked } => {
+                let edit = &mut self.editor.edit;
+                match marked {
+                    Some([start, end]) => edit.mark_range(Some(from..to), text, Some(start..end)),
+                    None => {
+                        edit.replace_range(rules, Some(from..to), text, EditKind::Typing)?;
+                    }
+                }
+                self.editing.reset_selection();
+            }
+            Typed::Select([start, end]) => {
+                self.editor.edit.select(start, end);
+                self.editing.reset_selection();
+            }
+            Typed::Unmark | Typed::Focus(..) => self.editor.edit.unmark(rules)?,
             Typed::Caret { offset, word } => {
                 self.editing.click(&mut self.editor.edit, rules, offset, word)?;
             }
@@ -412,7 +445,7 @@ mod tests {
                 right_to_left: false,
                 places: CaretPlaces::new(&letters, false, false),
             }],
-            visible_height: 20.,
+            area: crate::model::Frame { x: 0., y: 0., width: 100., height: 20. },
         };
         assert_eq!(rows.caret_at(Point { x: 1., y: 10. }), Some(0));
         assert_eq!(rows.caret_at(Point { x: 9., y: 10. }), Some(1));
