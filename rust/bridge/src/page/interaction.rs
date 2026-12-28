@@ -105,6 +105,10 @@ fn field(live: &mut super::LivePage, question: &[Input<'_>]) -> Option<Vec<u8>> 
     };
     match question {
         [] => {
+            if live.page.types_time() {
+                w.put(&identity.0.to_le_bytes())?;
+                return Some(w.0);
+            }
             let edit = live.page.field_edit()?;
             let marked = edit.marked().map_or([u32::MAX; 2], |marked| [marked.start as u32, marked.end as u32]);
             w.put(&identity.0.to_le_bytes())?;
@@ -161,6 +165,7 @@ fn type_into(live: &mut super::LivePage, input: Typed<'_>, surface: Surface) -> 
     flags |= if outcome.stored.is_some() { 4 } else { 0 };
     flags |= if outcome.left { 8 } else { 0 };
     flags |= if outcome.returned { 16 } else { 0 };
+    flags |= if outcome.time.is_some() { 32 } else { 0 };
     w.byte(flags)?;
     if let Some(copied) = &outcome.copied {
         w.count(copied.len())?;
@@ -170,6 +175,12 @@ fn type_into(live: &mut super::LivePage, input: Typed<'_>, surface: Surface) -> 
         w.count(*slot as usize)?;
         w.count(typed.len())?;
         w.put(typed.as_bytes())?;
+    }
+    if let Some((place, time)) = outcome.time {
+        w.count(place)?;
+        for part in 0..3 {
+            w.u32(time.field(part).map_or(u32::MAX, |value| value as u32))?;
+        }
     }
     w.count(0)?;
     if prior != live.page.snapshot().ok()?.revision {

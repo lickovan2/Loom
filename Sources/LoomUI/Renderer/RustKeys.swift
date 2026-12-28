@@ -17,8 +17,13 @@ extension Screen {
     func publishRustField() {
         guard Self.rustTypist === self else { return }
         guard var answer = askRustField([]) else { return RenderWindows.current.publish(RenderedField(session: 0)) }
+        let typesTime = answer.data.count == 12
         let identity = answer.bytes(8), isSame = identity == Self.rustField.identity
         let session = isSame ? Self.rustField.shown.session : Self.rustField.shown.session - 1
+        if typesTime {
+            Self.rustField = (identity, RenderedField(session: session, isSecret: true))
+            return RenderWindows.current.publish(Self.rustField.shown)
+        }
         var field = RenderedField(session: session, text: answer.string())
         (field.anchor, field.caret) = (UInt32(answer.number()), UInt32(answer.number()))
         let from = UInt32(answer.number()), to = UInt32(answer.number())
@@ -48,22 +53,25 @@ extension Screen {
 
     func pressRustField(_ p: CGPoint, clicks: Int, modifiers: UInt32) -> Bool {
         guard Self.rustKeys else { return false }
-        let field = drawsRustPage && hostedPage != nil ? hit(p) { $0.kind == .textField && !$0.style.disabled }?.element : nil
+        let field = drawsRustPage && hostedPage != nil ? hit(p) { [.textField, .timePicker].contains($0.kind) && !$0.style.disabled }?.element : nil
         if let typist = Self.rustTypist, typist !== self || field == nil {
             typist.sendRust([[.int(16), .int(-1)]])
             Self.leaveRustField()
         }
-        guard let field else { return false }
-        var index = 0
-        func find(_ e: Element) -> Bool {
-            if e === field { return true }
-            if e.kind == .textField { index += 1 }
-            return e.children.contains(where: find)
-        }
-        guard find(runtime.root) else { return false }
+        guard let field, let index = rustFields.firstIndex(where: { $0 === field }) else { return false }
         Self.rustTypingScreen = self
         sendRust([[.int(16), .int(index), .double(Double(p.x)), .double(Double(p.y)), .int(clicks), .bool(modifiers & 1 != 0)]])
         return true
+    }
+
+    private var rustFields: [Element] {
+        var found: [Element] = []
+        func collect(_ e: Element) {
+            if Field.kinds.contains(e.kind) || e.kind == .timePicker { found.append(e) }
+            e.children.forEach(collect)
+        }
+        collect(runtime.root)
+        return found
     }
 
     private static func leaveRustField() {
@@ -104,6 +112,11 @@ extension Screen {
         var answer = RustAnswer(data: data, at: 5)
         if flags & 2 != 0 { _ = Self.copyVisible(answer.string()) }
         if flags & 4 != 0 { _ = runtime.set(slot: answer.number(), .string(answer.string())) }
+        if flags & 32 != 0 {
+            let place = answer.number(), time = (0..<3).map { _ in answer.number() }, fields = rustFields
+            if fields.indices.contains(place) { change(fields[place], LoomTimeValue(hours: time[0], minutes: time[1], seconds: time[2] == Int(UInt32.max) ? nil : time[2]).value) }
+            hostedPage?.follow(runtime)
+        }
         if flags & 8 != 0 { Self.leaveRustField() } else { publishRustField() }
         if flags & 16 != 0 { returned?() }
     }
