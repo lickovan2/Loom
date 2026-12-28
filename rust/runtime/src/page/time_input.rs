@@ -8,8 +8,7 @@ use crate::{
         input_keys::digit,
         keyboard::SHIFT,
         pickers::{TimeKey, TimeValue, time_key},
-        typing::{Outcome, Typed},
-        widgets::Kind as Control,
+        typing::{Outcome, Report, Typed},
     },
     layout::{page::TextHost, tree::Kind},
     session::Event,
@@ -21,8 +20,7 @@ const BINDING: u16 = 37;
 
 impl Page<'_> {
     pub fn types_time(&self) -> bool {
-        let focus = self.interaction.as_ref().and_then(|state| state.controls.focus);
-        focus.is_some_and(|instance| self.layout.time_field(instance).is_some())
+        self.focus().is_some_and(|instance| self.layout.time_field(instance).is_some())
     }
 
     pub(super) fn is_time(&self, instance: u32) -> bool {
@@ -51,7 +49,7 @@ impl Page<'_> {
         part: usize,
         surface: Surface,
         host: &mut (impl TextHost + AccessHost),
-    ) -> Result<Outcome> {
+    ) -> Result<Outcome<'static>> {
         if self.layout.time_entry().is_some_and(|entry| entry.select(part)) {
             self.show_time(surface, host)?;
         }
@@ -65,10 +63,10 @@ impl Page<'_> {
         rules: &impl Characters,
         surface: Surface,
         host: &mut (impl TextHost + AccessHost),
-    ) -> Result<Outcome> {
+    ) -> Result<Outcome<'static>> {
+        let place = self.field_place(instance);
         let targets = self.interaction.as_ref().ok_or(Error::PageFault)?.view.targets();
         let busy = targets.get(instance as usize).is_some_and(|target| target.control.busy);
-        let place = targets[..instance as usize].iter().filter(|target| target.control.kind == Control::Field).count();
         let mut outcome = Outcome::default();
         let Some(entry) = self.layout.time_entry() else { return Ok(outcome) };
         match input {
@@ -96,7 +94,8 @@ impl Page<'_> {
                         self.present_with_field(surface, host, false, None, Some(captured))?;
                         self.leave_unseen_focus(host)?;
                     }
-                    (outcome.handled, outcome.time) = (true, Some((place, time)));
+                    outcome.handled = true;
+                    outcome.reports.push((place, Report::Time(time)));
                 }
             }
             _ => {}
