@@ -1,6 +1,7 @@
 #if os(Linux) || os(Windows)
 import Foundation
 import LoomCore
+import CLoomBridge
 
 extension Screen {
     static var rustKeys = ProcessInfo.processInfo.environment["TG_RUST_KEYS"] != "0"
