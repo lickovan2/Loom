@@ -715,6 +715,7 @@ final class RustHostedPageTests: XCTestCase {
             let window = TestRenderWindow(), screen = try self.open(source, size)
             var log: [String] = [], beeps = 0, now = 0.0
             window.screen = screen
+            screen.clock.uptime = { 0 }
             Screen.beep = { beeps += 1 }
             let picture = try captureData(size, frame: { scale in window.perform { screen.frame(size, scale: scale, time: now) } }, step: { step in
                 XCTAssertEqual(screen.drawsRustPage, rust, "\(step)")

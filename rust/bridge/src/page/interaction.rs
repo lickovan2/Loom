@@ -376,7 +376,8 @@ pub(super) fn control(v: Input<'_>) -> Option<Control<'_>> {
 fn sign(v: Input<'_>) -> Option<(&str, Sign)> {
     Some(match list(v)? {
         &[Input::Int(0), Input::Text(name), start] => (name, Sign::Pulse { start: scalar(start)? }),
-        &[Input::Int(1), Input::Text(name), Input::Bool(whole)] => (name, Sign::Shake { whole }),
+        &[Input::Int(1), Input::Text(name), Input::Bool(whole)] => (name, Sign::Shake { whole, start: None }),
+        &[Input::Int(1), Input::Text(name), Input::Bool(whole), start] => (name, Sign::Shake { whole, start: Some(scalar(start)?) }),
         &[Input::Int(2), Input::Text(name), start] => (name, Sign::Light { start: scalar(start)? }),
         &[Input::Int(3), Input::Text(name)] => (name, Sign::Dark),
         _ => return None,

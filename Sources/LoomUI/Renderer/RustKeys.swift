@@ -98,7 +98,7 @@ extension Screen {
     }
 
     private func shakeInRust(_ id: String, whole: Bool, _ page: UInt64) {
-        let packet = LoomRustPacket(.list([.list([.int(1), .string(id), .bool(whole)])])).bytes
+        let packet = LoomRustPacket(.list([.list([.int(1), .string(id), .bool(whole), .double(clock.now)])])).bytes
         _ = try? loom_page_point_out(page, packet, packet.count).bytes()
     }
 
