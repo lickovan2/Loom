@@ -56,7 +56,7 @@ extension Screen {
             typist.sendRust([[.int(16), .int(-1)]])
             Self.leaveRustField()
         }
-        guard drawsRustPage, hostedPage?.takesKeys == true else { return false }
+        guard drawsRustPage, hostedPage?.takesKeys == true, painter.field == nil, painter.timeEntry == nil else { return false }
         Self.rustTypingScreen = self
         Self.pressesRustField = sendRust([[.int(16), .null, .double(Double(p.x)), .double(Double(p.y)), .int(clicks), .bool(modifiers & 1 != 0)]])
         return Self.pressesRustField

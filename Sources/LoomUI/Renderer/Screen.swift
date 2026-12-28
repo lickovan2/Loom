@@ -3847,7 +3847,7 @@ public final class Screen: LoomRuntimeDelegate, LoomFrameDriver {
         focus(nil)
     }
 
-    private var isRustTyping: Bool {
+    var isRustTyping: Bool {
         #if os(Linux) || os(Windows)
         return Self.rustTypist === self
         #else
